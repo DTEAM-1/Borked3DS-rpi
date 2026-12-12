@@ -465,3 +465,29 @@ if (ENABLE_PROFILING)
         target_link_libraries(tracy PRIVATE dbghelp ws2_32)
     endif()
 endif()
+
+# v434: LTO off must mean LTO off for the bundled libraries too.
+# dynarmic's own CMakeLists.txt turns on CMAKE_INTERPROCEDURAL_OPTIMIZATION whenever the
+# compiler supports it, whatever ENABLE_LTO says. With ENABLE_LTO=OFF (borked3ds.sh turns it
+# off on a Pi 5 with less than 6 GB of RAM), libdynarmic.a and libmcl.a were then built as LLVM
+# bitcode (-flto=thin) while the executables were linked without -flto, so GNU ld could not
+# read them: "libdynarmic.a: error adding symbols: file format not recognized". Before v421
+# llvm-ar was missing, the IPO check failed everywhere and the problem stayed hidden.
+# Fix: when ENABLE_LTO is off, turn IPO off on every target built under externals/.
+if (NOT ENABLE_LTO)
+    function(borked3ds_externals_ipo_off dir)
+        get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(target IN LISTS targets)
+            get_target_property(target_type ${target} TYPE)
+            if (NOT target_type STREQUAL "INTERFACE_LIBRARY")
+                set_property(TARGET ${target} PROPERTY INTERPROCEDURAL_OPTIMIZATION OFF)
+            endif()
+        endforeach()
+        get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+        foreach(subdir IN LISTS subdirs)
+            borked3ds_externals_ipo_off("${subdir}")
+        endforeach()
+    endfunction()
+    borked3ds_externals_ipo_off("${CMAKE_CURRENT_SOURCE_DIR}")
+    message(STATUS "LTO off: link time optimization turned off for the bundled libraries too")
+endif()
