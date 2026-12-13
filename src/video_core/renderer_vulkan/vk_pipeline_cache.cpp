@@ -21,6 +21,7 @@
 #include "common/profiling.h"
 #include "common/scope_exit.h"
 #include "common/settings.h"
+#include "core/core.h"
 #include "video_core/renderer_vulkan/pica_to_vk.h"
 #include "video_core/renderer_vulkan/vk_descriptor_update_queue.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -388,10 +389,7 @@ void PipelineCache::LoadDiskCache() {
         return;
     }
 
-    const auto cache_dir = GetPipelineCacheDir();
-    const u32 vendor_id = instance.GetVendorID();
-    const u32 device_id = instance.GetDeviceID();
-    const auto cache_file_path = fmt::format("{}{:x}{:x}.bin", cache_dir, vendor_id, device_id);
+    const auto cache_file_path = GetPipelineCacheFile();
 
     vk::PipelineCacheCreateInfo cache_info{};
     std::vector<u8> cache_data;
@@ -422,7 +420,8 @@ void PipelineCache::LoadDiskCache() {
     }
 
     LOG_INFO(Render_Vulkan, "Loading pipeline cache with size {} KB", cache_file_size / 1024);
-    LOG_WARNING(Render_Vulkan, "V370_PIPELINE_CACHE_CHARGEE octets={}", cache_file_size);
+    LOG_WARNING(Render_Vulkan, "V370_PIPELINE_CACHE_CHARGEE octets={} fichier={}", cache_file_size,
+                cache_file_path);
     cache_info.initialDataSize = cache_file_size;
     cache_info.pInitialData = cache_data.data();
 }
@@ -434,10 +433,7 @@ void PipelineCache::SaveDiskCache() {
     // V384 : serialise les sauvegardes (fil de fond et sortie ne s'ecrivent jamais en meme temps).
     std::scoped_lock lock{v384_save_mutex};
 
-    const auto cache_dir = GetPipelineCacheDir();
-    const u32 vendor_id = instance.GetVendorID();
-    const u32 device_id = instance.GetDeviceID();
-    const auto cache_file_path = fmt::format("{}{:x}{:x}.bin", cache_dir, vendor_id, device_id);
+    const auto cache_file_path = GetPipelineCacheFile();
     // V384 : ecriture dans un fichier temporaire puis renommage atomique.
     const auto tmp_file_path = cache_file_path + ".tmp";
 
@@ -460,7 +456,8 @@ void PipelineCache::SaveDiskCache() {
         FileUtil::Delete(tmp_file_path);
         return;
     }
-    LOG_WARNING(Render_Vulkan, "V370_PIPELINE_CACHE_SAUVEE octets={}", cache_data.size());
+    LOG_WARNING(Render_Vulkan, "V370_PIPELINE_CACHE_SAUVEE octets={} fichier={}", cache_data.size(),
+                cache_file_path);
 }
 
 bool PipelineCache::BindPipeline(const PipelineInfo& info, bool wait_built) {
@@ -1432,6 +1429,32 @@ bool PipelineCache::EnsureDirectories() const {
 
 std::string PipelineCache::GetPipelineCacheDir() const {
     return FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + "vulkan" + DIR_SEP;
+}
+
+// ---------------------------------------------------------------------------------------
+// v435 -- UN FICHIER DE CACHE DE PIPELINES PAR JEU.
+//
+// Le pilote V3DV (Mesa, v3dv_pipeline_cache.c) borne une cache de pipelines a
+// V3DV_MAX_PIPELINE_CACHE_ENTRIES = 4096 entrees : au-dela, chaque nouveau pipeline est
+// ignore en silence (ni garde en memoire, ni ecrit par vkGetPipelineCacheData). Le fichier
+// unique <vendor><device>.bin, partage par tous les jeux, avait atteint cette borne (~114 Mo,
+// TB167 : charge et sauve a 119 840 872 octets malgre 151 nouveaux pipelines). Plus aucun
+// pipeline n'etait conserve : les memes scenes recompilaient a chaque session, et les draws
+// sautes en attendant (V371 expire / plafond) laissaient des carres noirs et une image
+// perimee a l'ecran (Tri Force Heroes, coups d'epee dans les buissons). Cache vide (TB168) :
+// le fichier regrossit (1,97 -> 3,77 Mo) et le defaut disparait au deuxieme passage.
+// Correctif : <vendor><device>_<titre>.bin, donc 4096 entrees par jeu. Titre inconnu (0,
+// homebrew) : ancien nom. Les anciens fichiers ne sont ni lus ni effaces.
+// ---------------------------------------------------------------------------------------
+std::string PipelineCache::GetPipelineCacheFile() const {
+    const u32 vendor_id = instance.GetVendorID();
+    const u32 device_id = instance.GetDeviceID();
+    const u64 title_id = Core::System::GetInstance().GetTitleID();
+    if (title_id == 0) {
+        return fmt::format("{}{:x}{:x}.bin", GetPipelineCacheDir(), vendor_id, device_id);
+    }
+    return fmt::format("{}{:x}{:x}_{:016X}.bin", GetPipelineCacheDir(), vendor_id, device_id,
+                       title_id);
 }
 
 } // namespace Vulkan
