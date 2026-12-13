@@ -313,6 +313,13 @@ public:
         return *app_loader;
     }
 
+    /// v435 : identifiant du titre charge (0 si inconnu). Lu par la cache de pipelines Vulkan,
+    /// qui garde un fichier par jeu. Pose par Load() avant Init(), donc deja connu quand le
+    /// renderer est construit, et conserve au rechargement d'un savestate.
+    [[nodiscard]] u64 GetTitleID() const {
+        return title_id;
+    }
+
     /// Frontend Applets
 
     void RegisterMiiSelector(std::shared_ptr<Frontend::MiiSelector> mii_selector);
@@ -449,7 +456,7 @@ private:
     Frontend::EmuWindow* m_secondary_window;
     std::string m_filepath;
     std::string m_chainloadpath;
-    u64 title_id;
+    u64 title_id{};
     bool self_delete_pending;
 
     std::mutex signal_mutex;
