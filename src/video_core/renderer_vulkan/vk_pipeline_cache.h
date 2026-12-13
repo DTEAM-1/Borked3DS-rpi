@@ -104,6 +104,9 @@ private:
     /// Returns the pipeline cache storage dir
     std::string GetPipelineCacheDir() const;
 
+    /// v435 : chemin du fichier de cache de pipelines du jeu en cours (un fichier par titre).
+    std::string GetPipelineCacheFile() const;
+
 private:
     const Instance& instance;
     Scheduler& scheduler;
