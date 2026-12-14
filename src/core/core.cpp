@@ -254,37 +254,61 @@ System::ResultStatus System::SingleStep() {
     return RunLoop(false);
 }
 
+// ---------------------------------------------------------------------------------------
+// v436 -- LES REGLAGES FORCES PAR JEU NE FUIENT PLUS DANS LA CONFIGURATION GLOBALE.
+//
+// LoadOverrides() force certains reglages pour une liste de titres (Accurate Multiplication
+// pour 50 titres dont Super Mario 3D Land, Ocarina of Time 3D, A Link Between Worlds, Luigi's
+// Mansion ; mode New 3DS ; core_downcount_hack ; skip_slow_draw ; skip_texture_copy). Il les
+// ecrivait dans la valeur GLOBALE (Settings::values.x = true). Le frontal Qt enregistre ensuite
+// la configuration (BootGame, OnLoadState, OnConfigure) : la valeur forcee finissait dans
+// qt-config.ini avec \default=false et s'appliquait a tous les jeux suivants. C'est la case
+// Accurate Multiplication qui se recochait toute seule (3 fois chez DTEAM-1 apres Super Mario
+// 3D Land ; signalee par roslof sur le forum RetroPie).
+// Correctif : la valeur est posee comme valeur PROPRE A LA PARTIE (meme mecanisme que les
+// fichiers de configuration par jeu). La valeur globale reste intacte, l'enregistrement global
+// ecrit donc la valeur choisie par l'utilisateur, et RestoreGlobalState() remet le reglage en
+// mode global a l'arret du jeu. Le jeu en cours recoit exactement la meme valeur qu'avant.
+// ---------------------------------------------------------------------------------------
+template <typename SettingT, typename ValueT>
+static void V436OverrideForThisGame(SettingT& setting, const ValueT& value) {
+    setting.SetGlobal(false);
+    setting = value;
+    LOG_WARNING(Core, "V436_REGLAGE_PAR_JEU {}={} (valeur globale inchangee)", setting.GetLabel(),
+                value);
+}
+
 static void LoadOverrides(u64 title_id) {
     // This gamelist may improve performance or fix issues using the hacks
     if (title_id == 0x0004000000068B00 || title_id == 0x0004000000061300 ||
         title_id == 0x000400000004A700 || title_id == 0x000400000005D700) {
         // Tales of the Abyss / Pac Man Party 3D
-        Settings::values.skip_slow_draw = true;
+        V436OverrideForThisGame(Settings::values.skip_slow_draw, true);
     } else if (title_id == 0x00040000001CCD00 || title_id == 0x00040000001B4500) {
         // The Alliance Alive
-        Settings::values.core_downcount_hack = true;
+        V436OverrideForThisGame(Settings::values.core_downcount_hack, true);
     } else if (title_id == 0x0004000000120900 || title_id == 0x0004000000164300) {
         // Lord of Magna: Maiden Heaven
-        Settings::values.core_downcount_hack = true;
+        V436OverrideForThisGame(Settings::values.core_downcount_hack, true);
     } else if (title_id == 0x000400000015CB00) {
         // New Atelier Rorona
-        Settings::values.skip_slow_draw = true;
+        V436OverrideForThisGame(Settings::values.skip_slow_draw, true);
     } else if (title_id == 0x000400000018E900) {
         // My Hero Academia
-        Settings::values.skip_slow_draw = true;
+        V436OverrideForThisGame(Settings::values.skip_slow_draw, true);
     } else if (title_id == 0x000400000016AD00) {
         // Dragon Quest Monsters Joker 3
-        Settings::values.skip_slow_draw = true;
+        V436OverrideForThisGame(Settings::values.skip_slow_draw, true);
     } else if (title_id == 0x00040000001ACB00) {
         // Dragon Quest Monsters Joker 3 Professional
-        Settings::values.skip_slow_draw = true;
+        V436OverrideForThisGame(Settings::values.skip_slow_draw, true);
     } else if (title_id == 0x000400000008FE00) {
         // 1001 Spikes
-        Settings::values.core_downcount_hack = true;
+        V436OverrideForThisGame(Settings::values.core_downcount_hack, true);
     } else if (title_id == 0x000400000008B400 || title_id == 0x0004000000030600 ||
                title_id == 0x0004000000030800 || title_id == 0x0004000000030700) {
         // Mario Kart 7
-        Settings::values.skip_texture_copy = true;
+        V436OverrideForThisGame(Settings::values.skip_texture_copy, true);
     }
 
     const std::array<u64, 29> new3ds_game_ids = {
@@ -320,7 +344,7 @@ static void LoadOverrides(u64 title_id) {
     };
     for (auto id : new3ds_game_ids) {
         if (title_id == id) {
-            Settings::values.is_new_3ds = true;
+            V436OverrideForThisGame(Settings::values.is_new_3ds, true);
             break;
         }
     }
@@ -376,7 +400,7 @@ static void LoadOverrides(u64 title_id) {
     };
     for (auto id : accurate_mul_ids) {
         if (title_id == id) {
-            Settings::values.shaders_accurate_mul = true;
+            V436OverrideForThisGame(Settings::values.shaders_accurate_mul, true);
             break;
         }
     }
@@ -392,7 +416,7 @@ static void LoadOverrides(u64 title_id) {
     };
     for (auto id : cpu_limit_ids) {
         if (title_id == id) {
-            Settings::values.core_downcount_hack = true;
+            V436OverrideForThisGame(Settings::values.core_downcount_hack, true);
             break;
         }
     }
